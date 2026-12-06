@@ -160,15 +160,19 @@ app.post('/api/analyze', async (req, res) => {
 
     const insertFinding = db.prepare(`INSERT INTO findings (analysis_id, category, severity, title, detail, evidence, score_impact) VALUES (?, ?, ?, ?, ?, ?, ?)`);
     const insertLookup = db.prepare(`INSERT INTO threat_lookups (analysis_id, source, query, status, verdict, details, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`);
-    const tx = db.transaction(() => {
+    db.exec('BEGIN');
+    try {
       for (const f of report.findings) {
         insertFinding.run(id, f.category, f.severity, f.title, f.detail, f.evidence || null, Number(f.scoreImpact || 0));
       }
       for (const r of (report.reputationResults || [])) {
         insertLookup.run(id, r.source, r.query, r.status, r.verdict || null, r.details || null, createdAt);
       }
-    });
-    tx();
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
 
     res.json({ id, createdAt, ...report });
   } catch (err) {
